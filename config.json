@@ -1,0 +1,6 @@
+{
+  "prefix": "d!",
+  "stickyCooldownMs": 3000,
+  "autoRoleSkipBots": true,
+  "embedColor": "#5865F2"
+}
