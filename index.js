@@ -1,6 +1,7 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
 const { Client, GatewayIntentBits, Partials, Collection } = require('discord.js');
 
 if (!process.env.TOKEN) {
@@ -47,5 +48,13 @@ for (const file of eventFiles) {
   }
 }
 console.log(`📦 Đã load ${eventFiles.length} event(s): ${eventFiles.join(', ')}`);
+
+const port = Number(process.env.PORT || 3000);
+http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('Discord bot is running');
+}).listen(port, '0.0.0.0', () => {
+  console.log(`🌐 Health server đang lắng nghe cổng ${port}`);
+});
 
 client.login(process.env.TOKEN);
