@@ -6,12 +6,20 @@ const config = require('../config.json');
 module.exports = {
   name: Events.MessageCreate,
   async execute(message) {
-    // Bỏ qua tin nhắn của bot (kể cả sticky message do chính bot gửi) để tránh vòng lặp
-    if (message.author.bot) return;
     if (!message.guild) return; // chỉ xử lý trong server, bỏ qua DM
 
-    await handlePrefixCommand(message);
-    await handleAutoResponder(message);
+    // Chỉ chặn tin nhắn do CHÍNH bot này gửi (vd: tin nhắn sticky nó vừa post) để tránh vòng lặp vô hạn.
+    // Tin nhắn từ CÁC BOT KHÁC vẫn được xử lý bên dưới cho phần sticky.
+    if (message.author.id === message.client.user.id) return;
+
+    // Prefix command & auto responder: chỉ nên phản hồi người dùng thật,
+    // tránh việc 2 bot vô tình trả lời qua lại nhau vô tận.
+    if (!message.author.bot) {
+      await handlePrefixCommand(message);
+      await handleAutoResponder(message);
+    }
+
+    // Sticky message: phải repost mỗi khi có tin nhắn MỚI trong kênh, kể cả tin nhắn đến từ bot khác.
     await handleStickyRepost(message);
   },
 };
@@ -20,8 +28,14 @@ async function handlePrefixCommand(message) {
   const prefix = config.prefix;
   if (!message.content.startsWith(prefix)) return;
 
-  const args = message.content.slice(prefix.length).trim().split(/\s+/);
-  const commandName = args.shift()?.toLowerCase();
+  // Tách riêng "tên lệnh" (token đầu tiên) và "phần còn lại" - phần còn lại GIỮ NGUYÊN
+  // xuống dòng/khoảng trắng gốc để các lệnh như sticky/autoresponder không bị gộp dòng.
+  const withoutPrefix = message.content.slice(prefix.length).replace(/^\s+/, '');
+  if (!withoutPrefix) return;
+
+  const firstWhitespaceIndex = withoutPrefix.search(/\s/);
+  const commandName = (firstWhitespaceIndex === -1 ? withoutPrefix : withoutPrefix.slice(0, firstWhitespaceIndex)).toLowerCase();
+  const rawContent = firstWhitespaceIndex === -1 ? '' : withoutPrefix.slice(firstWhitespaceIndex + 1);
   if (!commandName) return;
 
   const command =
@@ -36,8 +50,11 @@ async function handlePrefixCommand(message) {
     }
   }
 
+  // args dạng tách theo khoảng trắng - dùng để nhận diện subcommand/mention (những token ngắn, không cần giữ xuống dòng)
+  const args = rawContent.trim().length ? rawContent.trim().split(/\s+/) : [];
+
   try {
-    const ctx = new CommandContext({ message, args });
+    const ctx = new CommandContext({ message, args, rawContent });
     await command.execute(ctx);
   } catch (err) {
     console.error(`[messageCreate] Lỗi khi thực thi lệnh "${commandName}":`, err);
