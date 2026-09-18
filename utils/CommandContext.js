@@ -2,12 +2,29 @@
  * CommandContext hợp nhất Interaction (slash command) và Message (prefix command)
  * thành một interface chung, để mỗi command chỉ cần viết logic 1 lần cho cả 2 loại.
  */
+/**
+ * Bỏ qua N "token" (tách bởi khoảng trắng/xuống dòng) ở đầu chuỗi, trả về phần còn lại
+ * NGUYÊN VẸN (giữ nguyên xuống dòng, khoảng trắng kép...) thay vì ghép lại bằng join(' ').
+ */
+function skipTokens(text, count) {
+  let remaining = text;
+  for (let i = 0; i < count; i++) {
+    remaining = remaining.replace(/^\s+/, '');
+    const match = remaining.match(/^\S+/);
+    if (!match) return '';
+    remaining = remaining.slice(match[0].length);
+  }
+  return remaining.replace(/^\s+/, '');
+}
+
 class CommandContext {
-  constructor({ interaction = null, message = null, args = [] }) {
+  constructor({ interaction = null, message = null, args = [], rawContent = '' }) {
     this.interaction = interaction;
     this.message = message;
     this.isSlash = Boolean(interaction);
     this.args = args;
+    // Chuỗi gốc còn nguyên xuống dòng (chỉ dùng cho prefix command) - dùng cho các nội dung nhiều dòng
+    this.rawContent = rawContent;
 
     const source = interaction || message;
     this.client = source.client;
@@ -67,9 +84,13 @@ class CommandContext {
     );
   }
 
-  /** Nối các args còn lại (từ vị trí startIndex) thành 1 chuỗi văn bản */
+  /**
+   * Lấy phần văn bản còn lại sau khi bỏ qua `startIndex` token đầu (subcommand, mention kênh...).
+   * Giữ NGUYÊN xuống dòng gốc người dùng gõ (khác với join(' ') làm gộp mọi dòng thành 1).
+   */
   getRemainingText(startIndex) {
-    return this.args.slice(startIndex).join(' ').trim();
+    if (this.isSlash) return this.args.slice(startIndex).join(' ').trim();
+    return skipTokens(this.rawContent, startIndex);
   }
 }
 
